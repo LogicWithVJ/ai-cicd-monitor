@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% block title %}Pipeline Details | AI CI/CD Monitor{% endblock %}
+
+{% block content %}
+{% if not pipeline %}
+<div class="panel-card p-5 text-center">
+    <i class="bi bi-exclamation-triangle fs-1 text-warning mb-3 d-block"></i>
+    <h2 class="h4">Pipeline Not Found</h2>
+    <p class="text-secondary">The requested pipeline execution does not exist.</p>
+    <a href="/" class="btn btn-info btn-sm">Back to Dashboard</a>
+</div>
+{% else %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+    <div>
+        <a href="/" class="text-decoration-none text-info small"><i class="bi bi-arrow-left me-1"></i>Back to Dashboard</a>
+        <h1 class="h3 mt-1 mb-0 fw-bold">
+            {{ pipeline.repository_name }} &mdash; {{ pipeline.workflow_name }}
+        </h1>
+    </div>
+    <div class="d-flex gap-2">
+        {% if pipeline.workflow_url %}
+        <a href="{{ pipeline.workflow_url }}" target="_blank" rel="noopener" class="btn btn-outline-secondary btn-sm">
+            <i class="bi bi-github me-1"></i> View on GitHub
+        </a>
+        {% endif %}
+        <button id="triggerAnalyzeBtn" class="btn btn-info btn-sm" data-pipeline-id="{{ pipeline.id }}">
+            <i class="bi bi-cpu me-1"></i> Run AI Analysis
+        </button>
+    </div>
+</div>
+
+<!-- Metadata Summary -->
+<div class="panel-card p-3 mb-4">
+    <div class="row g-3">
+        <div class="col-6 col-md-3">
+            <div class="text-secondary small">Status</div>
+            <div class="mt-1">
+                {% if pipeline.status == 'success' %}
+                <span class="badge text-bg-success"><i class="bi bi-check-circle me-1"></i>Success</span>
+                {% elif pipeline.status == 'failure' %}
+                <span class="badge text-bg-danger"><i class="bi bi-x-circle me-1"></i>Failure</span>
+                {% else %}
+                <span class="badge text-bg-warning">{{ pipeline.status }}</span>
+                {% endif %}
+            </div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="text-secondary small">Branch</div>
+            <div class="fw-semibold mt-1"><code>{{ pipeline.branch }}</code></div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="text-secondary small">Commit SHA</div>
+            <div class="fw-semibold mt-1"><code>{{ pipeline.commit_sha[:12] }}</code></div>
+        </div>
+        <div class="col-6 col-md-3">
+            <div class="text-secondary small">Duration</div>
+            <div class="fw-semibold mt-1">{{ pipeline.duration }}s</div>
+        </div>
+    </div>
+</div>
+
+<div id="analyzeFeedback" class="alert d-none mb-4"></div>
+
+<!-- AI Reports -->
+<div class="panel-card mb-4">
+    <div class="panel-header">
+        <h2 class="h6 mb-0"><i class="bi bi-robot me-2 text-info"></i>AI Debugging Reports ({{ pipeline.ai_reports|length }})</h2>
+    </div>
+    <div class="p-3">
+        {% if pipeline.ai_reports %}
+            {% for report in pipeline.ai_reports %}
+            <div class="report-detail-box mb-3 p-3 rounded">
+                <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                    <div class="d-flex align-items-center gap-2">
+                        <span class="badge text-bg-info">{{ report.failure_type }}</span>
+                        <span class="badge {% if report.severity in ['Critical', 'High'] %}text-bg-danger{% elif report.severity == 'Medium' %}text-bg-warning{% else %}text-bg-secondary{% endif %}">
+                            Severity: {{ report.severity }}
+                        </span>
+                    </div>
+                    <small class="text-secondary">{{ report.created_at }}</small>
+                </div>
+                <div class="row g-3">
+                    <div class="col-12">
+                        <h3 class="h6 text-info">Failure Summary</h3>
+                        <p class="mb-0">{{ report.summary }}</p>
+                    </div>
+                    <div class="col-md-6">
+                        <h3 class="h6 text-info">Root Cause</h3>
+                        <p class="mb-0">{{ report.root_cause }}</p>
+                    </div>
+                    <div class="col-md-6">
+                        <h3 class="h6 text-info">Error Explanation</h3>
+                        <p class="mb-0">{{ report.error_explanation or report.root_cause }}</p>
+                    </div>
+                    <div class="col-md-6">
+                        <h3 class="h6 text-info">Affected Components</h3>
+                        <p class="mb-0"><code>{{ report.affected_components or 'Not specified' }}</code></p>
+                    </div>
+                    <div class="col-md-6">
+                        <h3 class="h6 text-info">Recommended Solution</h3>
+                        <p class="mb-0">{{ report.recommendation }}</p>
+                    </div>
+                    <div class="col-12">
+                        <h3 class="h6 text-info">Suggested Code Changes</h3>
+                        <pre class="log-viewer p-3 rounded mb-0">{{ report.suggested_code_changes or 'N/A' }}</pre>
+                    </div>
+                    <div class="col-12">
+                        <h3 class="h6 text-info">Prevention Recommendations</h3>
+                        <p class="mb-0">{{ report.prevention }}</p>
+                    </div>
+                </div>
+            </div>
+            {% endfor %}
+        {% else %}
+            <p class="text-secondary mb-0">No AI debugging reports for this pipeline run.</p>
+        {% endif %}
+    </div>
+</div>
+
+<!-- GitHub Issues -->
+<div class="panel-card mb-4">
+    <div class="panel-header">
+        <h2 class="h6 mb-0"><i class="bi bi-github me-2 text-info"></i>Automated GitHub Issues ({{ pipeline.github_issues|length }})</h2>
+    </div>
+    <div class="p-3">
+        {% if pipeline.github_issues %}
+            <div class="list-group list-group-flush">
+                {% for issue in pipeline.github_issues %}
+                <div class="list-group-item bg-transparent text-light d-flex justify-content-between align-items-center px-0">
+                    <div>
+                        <span class="badge text-bg-success me-2">{{ issue.issue_status }}</span>
+                        <strong>Issue #{{ issue.issue_number }}</strong>
+                    </div>
+                    <a href="{{ issue.issue_url }}" target="_blank" rel="noopener" class="btn btn-sm btn-outline-info">
+                        Open Issue <i class="bi bi-box-arrow-up-right ms-1"></i>
+                    </a>
+                </div>
+                {% endfor %}
+            </div>
+        {% else %}
+            <p class="text-secondary mb-0">No GitHub issues associated with this pipeline run.</p>
+        {% endif %}
+    </div>
+</div>
+
+<!-- Sanitized Build Logs -->
+<div class="panel-card">
+    <div class="panel-header">
+        <h2 class="h6 mb-0"><i class="bi bi-file-text me-2 text-info"></i>Sanitized Execution Logs</h2>
+    </div>
+    <div class="p-3">
+        <pre class="log-viewer p-3 rounded mb-0">{{ pipeline.raw_logs or 'No failure logs captured for this run.' }}</pre>
+    </div>
+</div>
+{% endif %}
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const btn = document.getElementById("triggerAnalyzeBtn");
+    const feedback = document.getElementById("analyzeFeedback");
+    if (!btn) return;
+
+    btn.addEventListener("click", async () => {
+        const id = btn.dataset.pipelineId;
+        btn.disabled = true;
+        btn.innerHTML = '<span class="spinner-border spinner-border-sm me-1"></span> Analyzing...';
+        try {
+            const resp = await fetch(`/api/analyze/${id}`, { method: "POST" });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.error || "Analysis failed");
+            feedback.className = "alert alert-success mb-4";
+            feedback.textContent = "AI analysis completed successfully. Reloading details...";
+            feedback.classList.remove("d-none");
+            setTimeout(() => window.location.reload(), 800);
+        } catch (err) {
+            feedback.className = "alert alert-danger mb-4";
+            feedback.textContent = err.message;
+            feedback.classList.remove("d-none");
+            btn.disabled = false;
+            btn.innerHTML = '<i class="bi bi-cpu me-1"></i> Run AI Analysis';
+        }
+    });
+});
+</script>
+{% endblock %}

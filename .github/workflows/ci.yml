@@ -1,0 +1,101 @@
+name: AI CI/CD Monitor Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main, develop ]
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+    env:
+      CI_START_TIME: ""
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: "pip"
+
+      - name: Record pipeline start time
+        id: meta
+        run: echo "started_at=$(date -u +"%Y-%m-%dT%H:%M:%SZ")" >> "$GITHUB_OUTPUT"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: Run flake8 linter
+        run: |
+          set -o pipefail
+          flake8 . --max-line-length=120 --exclude=venv,.venv,__pycache__ 2>&1 | tee -a ci_output.log
+
+      - name: Run pytest unit and integration tests
+        env:
+          MOCK_MODE: "true"
+        run: |
+          set -o pipefail
+          pytest -v --tb=short 2>&1 | tee -a ci_output.log
+
+      - name: Report workflow status to AI Monitoring Backend
+        if: always()
+        env:
+          MONITOR_WEBHOOK_URL: ${{ secrets.MONITOR_WEBHOOK_URL }}
+          MONITOR_WEBHOOK_SECRET: ${{ secrets.MONITOR_WEBHOOK_SECRET }}
+          JOB_STATUS: ${{ job.status }}
+          STARTED_AT: ${{ steps.meta.outputs.started_at }}
+        run: |
+          python - << 'EOF'
+          import hashlib
+          import hmac
+          import json
+          import os
+          from datetime import datetime, timezone
+          import requests
+
+          webhook_url = os.environ.get("MONITOR_WEBHOOK_URL", "").strip()
+          if not webhook_url:
+              print("MONITOR_WEBHOOK_URL secret is not configured; skipping webhook notification.")
+              raise SystemExit(0)
+
+          secret = os.environ.get("MONITOR_WEBHOOK_SECRET", "")
+          status_raw = os.environ.get("JOB_STATUS", "failure").lower()
+          status = "success" if status_raw == "success" else "failure"
+
+          logs = ""
+          if status != "success" and os.path.exists("ci_output.log"):
+              with open("ci_output.log", "r", encoding="utf-8", errors="replace") as fh:
+                  logs = fh.read()[-10000:]
+
+          payload = {
+              "repository_name": os.environ.get("GITHUB_REPOSITORY", ""),
+              "workflow_name": os.environ.get("GITHUB_WORKFLOW", "AI CI/CD Monitor Pipeline"),
+              "branch": os.environ.get("GITHUB_REF_NAME", "main"),
+              "commit_sha": os.environ.get("GITHUB_SHA", ""),
+              "run_id": os.environ.get("GITHUB_RUN_ID", ""),
+              "status": status,
+              "started_at": os.environ.get("STARTED_AT") or None,
+              "completed_at": datetime.now(timezone.utc).isoformat(),
+              "workflow_url": (
+                  f"{os.environ.get('GITHUB_SERVER_URL', 'https://github.com')}/"
+                  f"{os.environ.get('GITHUB_REPOSITORY', '')}/actions/runs/"
+                  f"{os.environ.get('GITHUB_RUN_ID', '')}"
+              ),
+              "logs": logs,
+          }
+
+          body = json.dumps(payload).encode("utf-8")
+          headers = {"Content-Type": "application/json"}
+          if secret:
+              sig = hmac.new(secret.encode("utf-8"), body, hashlib.sha256).hexdigest()
+              headers["X-Hub-Signature-256"] = f"sha256={sig}"
+
+          resp = requests.post(webhook_url, data=body, headers=headers, timeout=20)
+          print(f"Monitoring backend responded with HTTP {resp.status_code}")
+          EOF

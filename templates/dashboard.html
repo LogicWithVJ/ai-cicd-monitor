@@ -1,0 +1,162 @@
+{% extends "base.html" %}
+{% block title %}Dashboard | AI CI/CD Monitor{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+    <div>
+        <h1 class="h3 mb-1 fw-bold">Pipeline Operations Center</h1>
+        <p class="text-secondary mb-0">Real-time GitHub Actions monitoring, AI root-cause analysis, and automated issue tracking</p>
+    </div>
+    <div class="d-flex align-items-center gap-2">
+        <button id="refreshNowBtn" class="btn btn-outline-info btn-sm">
+            <i class="bi bi-arrow-clockwise me-1"></i> Refresh Now
+        </button>
+    </div>
+</div>
+
+<!-- Overview KPI Cards -->
+<div class="row g-3 mb-4">
+    <div class="col-6 col-md-4 col-xl">
+        <div class="kpi-card">
+            <div class="kpi-label">Total Executions</div>
+            <div class="kpi-value" id="kpiTotal">--</div>
+            <div class="kpi-sub text-secondary"><i class="bi bi-layers me-1"></i>All workflows</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl">
+        <div class="kpi-card kpi-success">
+            <div class="kpi-label">Successful Builds</div>
+            <div class="kpi-value text-success" id="kpiSuccess">--</div>
+            <div class="kpi-sub text-secondary"><i class="bi bi-check-circle me-1"></i>Passed runs</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-4 col-xl">
+        <div class="kpi-card kpi-danger">
+            <div class="kpi-label">Failed Builds</div>
+            <div class="kpi-value text-danger" id="kpiFailed">--</div>
+            <div class="kpi-sub text-secondary"><i class="bi bi-x-octagon me-1"></i>Analyzed by AI</div>
+        </div>
+    </div>
+    <div class="col-6 col-md-6 col-xl">
+        <div class="kpi-card kpi-info">
+            <div class="kpi-label">Success Rate</div>
+            <div class="kpi-value text-info" id="kpiRate">--%</div>
+            <div class="kpi-sub text-secondary"><i class="bi bi-graph-up me-1"></i>Reliability score</div>
+        </div>
+    </div>
+    <div class="col-12 col-md-6 col-xl">
+        <div class="kpi-card">
+            <div class="kpi-label">Avg Execution Time</div>
+            <div class="kpi-value" id="kpiDuration">--s</div>
+            <div class="kpi-sub text-secondary"><i class="bi bi-stopwatch me-1"></i>Mean duration</div>
+        </div>
+    </div>
+</div>
+
+<!-- Analytics Charts -->
+<div class="row g-3 mb-4">
+    <div class="col-12 col-lg-4">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <h2 class="h6 mb-0"><i class="bi bi-pie-chart me-2 text-info"></i>Success vs Failure</h2>
+            </div>
+            <div class="chart-container">
+                <canvas id="statusChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-8">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <h2 class="h6 mb-0"><i class="bi bi-activity me-2 text-info"></i>Pipeline Trends Over Time</h2>
+            </div>
+            <div class="chart-container">
+                <canvas id="trendsChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-6">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <h2 class="h6 mb-0"><i class="bi bi-bug me-2 text-warning"></i>Failure Categories</h2>
+            </div>
+            <div class="chart-container">
+                <canvas id="categoriesChart"></canvas>
+            </div>
+        </div>
+    </div>
+    <div class="col-12 col-lg-6">
+        <div class="panel-card h-100">
+            <div class="panel-header">
+                <h2 class="h6 mb-0"><i class="bi bi-speedometer me-2 text-success"></i>Build Performance Trends (s)</h2>
+            </div>
+            <div class="chart-container">
+                <canvas id="performanceChart"></canvas>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Pipeline Monitoring Table -->
+<div class="panel-card mb-4">
+    <div class="panel-header d-flex flex-wrap justify-content-between align-items-center gap-3">
+        <h2 class="h6 mb-0"><i class="bi bi-terminal me-2 text-info"></i>Pipeline Execution History</h2>
+        <div class="d-flex flex-wrap gap-2">
+            <input type="text" id="searchInput" class="form-control form-control-sm devops-input" placeholder="Search repo, workflow, SHA...">
+            <select id="statusFilter" class="form-select form-select-sm devops-input">
+                <option value="all">All Statuses</option>
+                <option value="success">Success</option>
+                <option value="failure">Failure</option>
+            </select>
+            <select id="repoFilter" class="form-select form-select-sm devops-input">
+                <option value="all">All Repositories</option>
+            </select>
+        </div>
+    </div>
+
+    <div id="pipelinesLoading" class="text-center py-4 d-none">
+        <div class="spinner-border spinner-border-sm text-info me-2" role="status"></div>
+        <span class="text-secondary">Loading pipeline runs...</span>
+    </div>
+
+    <div class="table-responsive">
+        <table class="table table-dark table-hover align-middle mb-0 devops-table">
+            <thead>
+                <tr>
+                    <th>Repository</th>
+                    <th>Workflow</th>
+                    <th>Branch</th>
+                    <th>Status</th>
+                    <th>Duration</th>
+                    <th>Commit SHA</th>
+                    <th>Date</th>
+                    <th class="text-end">Action</th>
+                </tr>
+            </thead>
+            <tbody id="pipelinesTableBody"></tbody>
+        </table>
+    </div>
+
+    <div id="pipelinesEmpty" class="text-center py-5 d-none">
+        <i class="bi bi-inbox fs-2 text-secondary d-block mb-2"></i>
+        <p class="text-secondary mb-0">No pipeline executions match your current filters.</p>
+    </div>
+</div>
+
+<!-- Recent AI Debugging Reports -->
+<div class="panel-card">
+    <div class="panel-header d-flex justify-content-between align-items-center">
+        <h2 class="h6 mb-0"><i class="bi bi-robot me-2 text-info"></i>Recent AI Debugging Reports</h2>
+        <a href="/reports" class="btn btn-sm btn-outline-secondary">View All Reports</a>
+    </div>
+    <div id="recentReportsContainer" class="row g-3 p-3"></div>
+    <div id="reportsEmpty" class="text-center py-4 d-none">
+        <p class="text-secondary mb-0">No AI failure reports generated yet. Reports appear automatically when a pipeline fails.</p>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

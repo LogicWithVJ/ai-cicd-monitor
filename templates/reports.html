@@ -1,0 +1,89 @@
+{% extends "base.html" %}
+{% block title %}AI Reports | AI CI/CD Monitor{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center mb-4 gap-3">
+    <div>
+        <h1 class="h3 mb-1 fw-bold">AI Failure Debugging Reports</h1>
+        <p class="text-secondary mb-0">Root-cause explanations, recommended fixes, and linked GitHub issues</p>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+        <input type="text" id="reportSearch" class="form-control form-control-sm devops-input" placeholder="Search reports...">
+        <select id="severityFilter" class="form-select form-select-sm devops-input">
+            <option value="all">All Severities</option>
+            <option value="Critical">Critical</option>
+            <option value="High">High</option>
+            <option value="Medium">Medium</option>
+            <option value="Low">Low</option>
+        </select>
+    </div>
+</div>
+
+<div id="reportsList" class="row g-3"></div>
+<div id="reportsPageEmpty" class="panel-card p-5 text-center d-none">
+    <i class="bi bi-robot fs-1 text-secondary mb-2 d-block"></i>
+    <p class="text-secondary mb-0">No AI debugging reports match your filter.</p>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    const listEl = document.getElementById("reportsList");
+    const emptyEl = document.getElementById("reportsPageEmpty");
+    const searchEl = document.getElementById("reportSearch");
+    const sevEl = document.getElementById("severityFilter");
+
+    function severityBadge(sev) {
+        if (sev === "Critical" || sev === "High") return "text-bg-danger";
+        if (sev === "Medium") return "text-bg-warning";
+        return "text-bg-secondary";
+    }
+
+    async function loadReports() {
+        const params = new URLSearchParams({
+            search: searchEl.value.trim(),
+            severity: sevEl.value,
+        });
+        const resp = await fetch(`/api/ai-reports?${params.toString()}`);
+        const data = await resp.json();
+        const reports = data.reports || [];
+
+        if (!reports.length) {
+            listEl.innerHTML = "";
+            emptyEl.classList.remove("d-none");
+            return;
+        }
+        emptyEl.classList.add("d-none");
+        listEl.innerHTML = reports.map(r => {
+            const repo = r.pipeline ? r.pipeline.repository_name : "Unknown Repo";
+            const wf = r.pipeline ? r.pipeline.workflow_name : "Workflow";
+            const issue = (r.github_issues && r.github_issues.length) ? r.github_issues[0] : null;
+            return `
+            <div class="col-12 col-lg-6">
+                <div class="panel-card p-3 h-100 d-flex flex-column justify-content-between">
+                    <div>
+                        <div class="d-flex justify-content-between align-items-center mb-2">
+                            <span class="badge text-bg-info">${r.failure_type}</span>
+                            <span class="badge ${severityBadge(r.severity)}">${r.severity}</span>
+                        </div>
+                        <h3 class="h6 fw-bold mb-1">${repo} &bull; ${wf}</h3>
+                        <p class="small text-light mb-2">${r.summary}</p>
+                        <p class="small text-secondary mb-2"><strong>Root Cause:</strong> ${r.root_cause}</p>
+                        <p class="small text-success mb-0"><strong>Fix:</strong> ${r.recommendation}</p>
+                    </div>
+                    <div class="d-flex justify-content-between align-items-center mt-3 pt-2 border-top border-secondary-subtle">
+                        ${issue ? `<a href="${issue.issue_url}" target="_blank" rel="noopener" class="small text-info text-decoration-none"><i class="bi bi-github me-1"></i>Issue #${issue.issue_number}</a>` : `<span class="small text-secondary">No GitHub issue</span>`}
+                        <a href="/pipelines/${r.pipeline_id}" class="btn btn-sm btn-outline-info">Inspect Pipeline</a>
+                    </div>
+                </div>
+            </div>`;
+        }).join("");
+    }
+
+    searchEl.addEventListener("input", loadReports);
+    sevEl.addEventListener("change", loadReports);
+    loadReports();
+});
+</script>
+{% endblock %}
