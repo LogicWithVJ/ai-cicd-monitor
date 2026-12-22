@@ -142,9 +142,17 @@ pytest -v
 
 ## Dashboard Screenshots
 
-> Add screenshots of your running dashboard here after deployment:
-> - `static/images/dashboard-overview.png` — KPI cards, Chart.js analytics, and live pipeline table
-> - `static/images/pipeline-details.png` — AI root-cause report, GitHub issue link, and sanitized logs
+### Overview & Live Simulation Sidebar
+![Dashboard Overview](static/images/dashboard-overview.png)
+
+### Pipeline Trends & Failure Categories
+![Analytics Charts](static/images/analytics-charts.png)
+
+### Build Performance Trends
+![Build Performance Trends](static/images/build-performance.png)
+
+### Pipeline Execution History & AI Analysis Trigger
+![Pipeline Executions](static/images/pipeline-executions.jpg)
 
 ---
 
