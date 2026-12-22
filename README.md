@@ -1,6 +1,11 @@
 # AI-Powered CI/CD Monitoring and Debugging System
 
-A production-style DevOps observability platform built with **Python, Flask, SQLite, SQLAlchemy, GitHub Actions, Chart.js, and OpenAI**. It automatically monitors GitHub Actions pipelines, detects build/test failures, sanitizes logs, generates human-readable AI root-cause debugging reports, creates GitHub issues with duplicate prevention, and displays real-time analytics on a dark DevOps dashboard.
+[![Live Demo on Streamlit](https://static.streamlit.io/badges/streamlit_badge_black_white.svg)](https://ai-cicd-monitor-mphm6dyjmnf9mipiryxbg5.streamlit.app)
+
+> **Live Interactive Demo:** https://ai-cicd-monitor-mphm6dyjmnf9mipiryxbg5.streamlit.app
+> *(Pre-seeded with sample pipeline runs and AI failure reports—use the sidebar to simulate new builds and failures in real time.)*
+
+A production-style DevOps observability platform built with **Python, Flask, SQLite, SQLAlchemy, GitHub Actions, Chart.js, Streamlit, and OpenAI**. It automatically monitors GitHub Actions pipelines, detects build/test failures, sanitizes logs, generates human-readable AI root-cause debugging reports, creates GitHub issues with duplicate prevention, and displays real-time analytics on a dark DevOps dashboard.
 
 ---
 
